@@ -3681,14 +3681,6 @@ void checkKeyboard()
     space_down = shift_down = alt_down = false;
 }
 
-void printKeyboard()
-{
-    Serial.printf("[kb] rows 0x%02x, cfg 0x%02x, int 0x%02x, events %u, set up again %u times; space %d shift %d alt %d\n",
-                  instance.kb.readRegister(TCA8418_REG_KP_GPIO_1), instance.kb.readRegister(TCA8418_REG_CFG),
-                  instance.kb.readRegister(TCA8418_REG_INT_STAT), instance.kb.available(), kb_restarts, space_down,
-                  shift_down, alt_down);
-}
-
 /// The next typed character, false if there is none
 bool nextKey(char *c)
 {
@@ -3875,7 +3867,6 @@ void printBattery()
     const Battery &b = readBattery();
     Serial.printf("[bat] %d %% shown; gauge %d %%, curve %d %% at %d mV, %d mA%s\n", b.percent, b.gauge, b.curve, b.mv, b.ma,
                   b.charging ? ", on USB" : "");
-    printKeyboard();
 }
 
 unsigned saveFaxNowForTest()
