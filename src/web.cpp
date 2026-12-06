@@ -27,6 +27,8 @@ namespace {
 WebServer server(80);
 bool active = false;
 char addr[32] = "";
+// The access point password it was started with; apply() restarts only when it changed
+char started_pass[sizeof(settings.wifi_pass)] = "";
 
 // Home network: joined besides the access point when settings.home_ssid is set
 char home_addr[16] = "";
@@ -799,32 +801,39 @@ void start()
         return;
     }
     snprintf(addr, sizeof(addr), "http://%s", WiFi.softAPIP().toString().c_str());
-    server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", kPage); });
-    server.on("/icon.png", HTTP_GET, []() {
-        server.sendHeader("Cache-Control", "max-age=86400");
-        server.send_P(200, "image/png", (const char *)web_icon_png, web_icon_png_size);
-    });
-    server.on("/api/state", HTTP_GET, handleState);
-    server.on("/api/time", HTTP_GET, handleTimeGet);
-    server.on("/api/time", HTTP_POST, handleTimePost);
-    server.on("/api/cmd", HTTP_POST, handleCmd);
-    server.on("/api/answer", HTTP_POST, handleAnswer);
-    server.on("/api/settings", HTTP_POST, handleSettings);
-    server.on("/log.adi", HTTP_GET, []() {
-        sync_ms = millis();
-        handleLog();
-    });
-    server.on("/api/station", HTTP_POST, handleStationDone, handleStationData);
-    server.on("/api/log", HTTP_GET, handleLogInfo);
-    server.on("/api/home", HTTP_POST, handleHome);
-    server.on("/api/scan", HTTP_GET, handleScan);
-    server.on("/api/schedule", HTTP_GET, handleScheduleGet);
-    server.on("/api/schedule", HTTP_POST, handleSchedulePost);
-    server.on("/api/mode", HTTP_POST, handleMode);
-    server.on("/api/send", HTTP_POST, handleSend);
-    server.on("/api/fax", HTTP_GET, handleFaxList);
-    server.on("/fax", HTTP_GET, handleFax);
-    server.on("/api/faxdelete", HTTP_POST, handleFaxDelete);
+    strncpy(started_pass, settings.wifi_pass, sizeof(started_pass) - 1);
+    // The server keeps its handlers when stopped and takes each one again on
+    // every on(), out of the scarce internal memory, so they are added once
+    static bool routes = false;
+    if (!routes) {
+        routes = true;
+        server.on("/", HTTP_GET, []() { server.send_P(200, "text/html", kPage); });
+        server.on("/icon.png", HTTP_GET, []() {
+            server.sendHeader("Cache-Control", "max-age=86400");
+            server.send_P(200, "image/png", (const char *)web_icon_png, web_icon_png_size);
+        });
+        server.on("/api/state", HTTP_GET, handleState);
+        server.on("/api/time", HTTP_GET, handleTimeGet);
+        server.on("/api/time", HTTP_POST, handleTimePost);
+        server.on("/api/cmd", HTTP_POST, handleCmd);
+        server.on("/api/answer", HTTP_POST, handleAnswer);
+        server.on("/api/settings", HTTP_POST, handleSettings);
+        server.on("/log.adi", HTTP_GET, []() {
+            sync_ms = millis();
+            handleLog();
+        });
+        server.on("/api/station", HTTP_POST, handleStationDone, handleStationData);
+        server.on("/api/log", HTTP_GET, handleLogInfo);
+        server.on("/api/home", HTTP_POST, handleHome);
+        server.on("/api/scan", HTTP_GET, handleScan);
+        server.on("/api/schedule", HTTP_GET, handleScheduleGet);
+        server.on("/api/schedule", HTTP_POST, handleSchedulePost);
+        server.on("/api/mode", HTTP_POST, handleMode);
+        server.on("/api/send", HTTP_POST, handleSend);
+        server.on("/api/fax", HTTP_GET, handleFaxList);
+        server.on("/fax", HTTP_GET, handleFax);
+        server.on("/api/faxdelete", HTTP_POST, handleFaxDelete);
+    }
     server.begin();
     active = true;
     Serial.printf("[web] access point %s, %s\n", kSsid, addr);
@@ -858,8 +867,8 @@ void apply()
         start();
     } else if (!settings.wifi_on && active) {
         stop();
-    } else if (settings.wifi_on && active) {
-        // The password may have changed
+    } else if (settings.wifi_on && active && strcmp(settings.wifi_pass, started_pass) != 0) {
+        // A restart drops the phones and the home network, so only for a new password
         stop();
         start();
     }
