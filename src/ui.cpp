@@ -728,6 +728,9 @@ void toggleTx()
         return;
     }
     engine::setTxEnabled(on);
+    if (!on && engine::status().transmitting) {
+        showNotice("TX off after this slot  -  H stops now");
+    }
 }
 
 /// The addition to CQ in use; none in CB operation, whose call has no room for it.
@@ -3651,9 +3654,45 @@ void keyEvent(bool pressed, uint8_t raw)
     }
 }
 
+// The keyboard chip can lose its settings, for instance from a disturbance while
+// transmitting; it then reports no key at all while the wheel goes on working.
+// Its matrix setting is read back now and then and written again if it is gone.
+constexpr uint32_t kKeyboardCheckMs = 2000;
+uint32_t kb_checked_at = 0;
+unsigned kb_restarts = 0;
+
+void checkKeyboard()
+{
+    if (millis() - kb_checked_at < kKeyboardCheckMs) {
+        return;
+    }
+    kb_checked_at = millis();
+    uint8_t rows = instance.kb.readRegister(TCA8418_REG_KP_GPIO_1);
+    uint8_t cfg = instance.kb.readRegister(TCA8418_REG_CFG);
+    if (rows == 0x0f && (cfg & TCA8418_REG_CFG_KE_IEN)) {
+        return;
+    }
+    ++kb_restarts;
+    Serial.printf("[kb] keyboard chip lost its settings (rows 0x%02x, cfg 0x%02x); set up again (%u)\n", rows, cfg,
+                  kb_restarts);
+    instance.kb.matrix(4, 10);
+    instance.kb.flush();
+    instance.kb.enableInterrupts();
+    space_down = shift_down = alt_down = false;
+}
+
+void printKeyboard()
+{
+    Serial.printf("[kb] rows 0x%02x, cfg 0x%02x, int 0x%02x, events %u, set up again %u times; space %d shift %d alt %d\n",
+                  instance.kb.readRegister(TCA8418_REG_KP_GPIO_1), instance.kb.readRegister(TCA8418_REG_CFG),
+                  instance.kb.readRegister(TCA8418_REG_INT_STAT), instance.kb.available(), kb_restarts, space_down,
+                  shift_down, alt_down);
+}
+
 /// The next typed character, false if there is none
 bool nextKey(char *c)
 {
+    checkKeyboard();
     // Each call into the library hands at most one event to keyEvent()
     for (int i = 0; i < 4 && key_head == key_tail; ++i) {
         instance.getKeyChar(nullptr);
@@ -3836,6 +3875,7 @@ void printBattery()
     const Battery &b = readBattery();
     Serial.printf("[bat] %d %% shown; gauge %d %%, curve %d %% at %d mV, %d mA%s\n", b.percent, b.gauge, b.curve, b.mv, b.ma,
                   b.charging ? ", on USB" : "");
+    printKeyboard();
 }
 
 unsigned saveFaxNowForTest()

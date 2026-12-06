@@ -1030,11 +1030,9 @@ int qsoHistory(Entry *out, int max)
 
 void setTxEnabled(bool on)
 {
+    // A transmission under way is finished to the end of its slot; halt() cuts it off
     Guard g;
     st.tx_enabled = on;
-    if (!on) {
-        halt_request = true;
-    }
 }
 
 int cq_parity = -1;  // guarded by lock; chosen with toggleTxParity(), -1 = the next slot
